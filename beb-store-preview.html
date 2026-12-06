@@ -74,6 +74,10 @@ let sequence = 0;
 
 function quote() {
   const item = products[get('variant').value];
+  return price(item);
+}
+
+function price(item) {
   const quantity = Number(get('quantity').value);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 5) return null;
   const subtotal = item.price * quantity;
@@ -85,6 +89,12 @@ function render() {
   const pending = order?.status === 'Reserved';
   const reserved = pending ? order.total : 0;
   const available = initialCredit - spent - reserved;
+  for (const option of get('variant').options) {
+    const selection = price(products[option.value]);
+    option.disabled = Boolean(selection && selection.total > available);
+    const label = option.value === 'front' ? 'E36 front' : 'E36 rear';
+    option.textContent = label + (option.disabled ? ' · Insufficient credit' : '');
+  }
   for (const [id, amount] of Object.entries({ available, reserved, spent })) {
     get(id).textContent = money.format(amount / 100);
   }
