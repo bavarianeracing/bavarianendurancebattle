@@ -16,6 +16,7 @@ label { margin-top: 10px; }
 a { color: #88d4ff; }
 button, input, select, textarea { font: inherit; padding: 8px 12px; border-radius: 6px; }
 input, select, textarea { width: min(100%, 480px); background: #152033; color: inherit; border: 1px solid #7084a1; }
+input[type="checkbox"] { width: auto; }
 button { background: #88d4ff; color: #0b111b; border: 0; font-weight: 700; margin: 10px 8px 0 0; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
@@ -39,6 +40,20 @@ td button { margin-top: 0; }
 <h2>Team credit</h2>
 <label for="team">Team</label><select id="team"></select>
 <dl><dt>Available</dt><dd id="available"></dd><dt>Reserved</dt><dd id="reserved"></dd><dt>Spent</dt><dd id="spent"></dd></dl>
+<h2>Fund Parts &amp; Apparel</h2>
+<p id="team-funding-status" role="status"></p>
+<form id="funding-activation" hidden>
+<details open>
+<summary>Team Merchandise Credit Terms</summary>
+<p>Sponsor-funded credit may be applied to eligible parts and apparel sold through BEB. Under the program, BEB does not voluntarily distribute any part of the balance to the team or contributors by cash, check, transfer, or other payout. Any cash redemption or refund required by applicable law will be honored.</p>
+<p>If your available credit is less than the total for an item, you may apply your remaining credit and pay the difference by card when split payment is available. The difference includes any applicable tax and shipping shown at checkout.</p>
+</details>
+<label for="funding-signer">Full name of authorized team representative</label>
+<input id="funding-signer" name="signer" autocomplete="name" minlength="2" maxlength="120" required>
+<label><input type="checkbox" name="agreed" required> I am authorized to accept these terms on behalf of my team. I understand how sponsor-funded merchandise credit works and agree to the Team Merchandise Credit Terms.</label>
+<button>Sign and activate funding</button>
+</form>
+<button type="button" id="funding-pause" hidden>Pause funding</button>
 <form id="request" hidden>
 <h2>Request a quote</h2>
 <label for="product">Product</label><select id="product" required><option value="">Select a product</option></select>
@@ -71,6 +86,7 @@ td button { margin-top: 0; }
 <script type="module">
 const STAGING_URL = '';
 const STAGING_PUBLIC_KEY = '';
+const TEAM_CREDIT_TERMS_VERSION = 'team-credit-v1';
 const isAdmin = new URLSearchParams(location.search).get('view') === 'admin';
 const byId = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
@@ -267,6 +283,17 @@ function renderFunding() {
   container.append(table);
 }
 
+function renderTeamFunding(funding) {
+  byId('funding-activation').hidden = !funding?.entry_confirmed || !funding.profile_published || funding.funding_active;
+  byId('funding-pause').hidden = !funding?.funding_active;
+  let message = 'Select a team.';
+  if (funding?.accepting_contributions) message = 'Your funding section is activated. Contributor checkout is pending.';
+  else if (funding && !funding.entry_confirmed) message = 'BEB must confirm your paid race entry and completed registration.';
+  else if (funding && !funding.profile_published) message = 'Your team profile must be published before it can accept contributions.';
+  else if (funding) message = 'Sign the Team Merchandise Credit Terms to activate funding.';
+  byId('team-funding-status').textContent = message;
+}
+
 async function loadOrders() {
   if (isAdmin) {
     const [teams, orders] = await Promise.all([rpc('beb_funding_staff_queue'), rpc('beb_merch_staff_queue')]);
@@ -277,7 +304,11 @@ async function loadOrders() {
     return;
   }
   const teamId = byId('team').value;
-  const store = teamId ? await rpc('beb_merch_team_store', {p_team: teamId}) : null;
+  const [store, funding] = teamId ? await Promise.all([
+    rpc('beb_merch_team_store', {p_team: teamId}),
+    rpc('beb_funding_owner_status', {p_team: teamId})
+  ]) : [null, null];
+  renderTeamFunding(funding);
   for (const id of ['available', 'reserved', 'spent']) byId(id).textContent = format(store?.[id] || 0);
   availableCredit = store?.available || 0;
   const hasProducts = byId('product').options.length > 1;
@@ -319,9 +350,29 @@ async function start() {
   byId('orders-panel').hidden = false;
 }
 
-byId('team').addEventListener('change', () => run(loadOrders, '', false));
+byId('team').addEventListener('change', () => {
+  byId('funding-activation').reset();
+  renderTeamFunding(null);
+  run(loadOrders, '', false);
+});
 byId('refresh').addEventListener('click', () => run(loadOrders, '', false));
 byId('funding-filter').addEventListener('change', renderFunding);
+byId('funding-activation').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (form.hidden || !form.reportValidity()) return;
+  run(async () => {
+    await rpc('beb_funding_set_active', {
+      p_team: byId('team').value, p_active: true,
+      p_signed_name: form.elements.signer.value.trim(), p_terms_version: TEAM_CREDIT_TERMS_VERSION
+    });
+    form.reset();
+  }, 'Funding activated.');
+});
+byId('funding-pause').addEventListener('click', () => {
+  if (byId('funding-pause').hidden) return;
+  run(() => rpc('beb_funding_set_active', {p_team: byId('team').value, p_active: false}), 'Funding paused.');
+});
 byId('request').addEventListener('input', updateProductOptions);
 byId('request').addEventListener('submit', (event) => {
   event.preventDefault();
