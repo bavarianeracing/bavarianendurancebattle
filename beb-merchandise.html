@@ -21,6 +21,10 @@ button:disabled { opacity: .5; cursor: default; }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
 dd { margin: 0; text-align: right; }
 .address { white-space: pre-wrap; overflow-wrap: anywhere; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px; border-bottom: 1px solid #364760; text-align: left; vertical-align: top; }
+td button { margin-top: 0; }
 </style>
 </head>
 <body>
@@ -44,6 +48,20 @@ dd { margin: 0; text-align: right; }
 <div><button id="request-total">Request total</button></div>
 </form>
 </section>
+<section id="funding-panel" hidden>
+<h2>Teams &amp; Funding</h2>
+<p>Confirm entry after verifying full payment and completed registration. The team owner can then sign the terms and activate funding once the profile is published.</p>
+<label for="funding-filter">Funding status</label>
+<select id="funding-filter">
+<option value="">All teams</option>
+<option value="Awaiting confirmation">Awaiting confirmation</option>
+<option value="Profile unpublished">Profile unpublished</option>
+<option value="Eligible to activate">Eligible to activate</option>
+<option value="Funding paused">Funding paused</option>
+<option value="Accepting contributions">Accepting contributions</option>
+</select>
+<div class="table-scroll" id="funding-teams" tabindex="0" aria-label="Team funding records"></div>
+</section>
 <section id="orders-panel" hidden>
 <h2 id="orders-title">Quotes &amp; orders</h2>
 <button id="refresh">Refresh</button>
@@ -60,6 +78,7 @@ const format = (cents) => money.format(cents / 100);
 const status = (message) => { byId('status').textContent = message; };
 let client;
 let availableCredit = 0;
+let fundingTeams = [];
 
 if (isAdmin) {
   byId('title').textContent = 'Merchandise Orders';
@@ -89,8 +108,10 @@ async function run(operation, success = '', refresh = true) {
   if (byId('orders-panel').inert) return;
   const team = byId('team-panel');
   const orders = byId('orders-panel');
+  const funding = byId('funding-panel');
   team.inert = true;
   orders.inert = true;
+  funding.inert = true;
   status('');
   try {
     await operation();
@@ -104,6 +125,7 @@ async function run(operation, success = '', refresh = true) {
   } finally {
     team.inert = false;
     orders.inert = false;
+    funding.inert = false;
   }
 }
 
@@ -198,9 +220,60 @@ function renderOrders(orders, teamStore) {
   }
 }
 
+function fundingStatus(team) {
+  if (!team.entry_confirmed) return 'Awaiting confirmation';
+  if (team.profile_status !== 'published') return 'Profile unpublished';
+  if (team.funding_active) return 'Accepting contributions';
+  return team.signed_at ? 'Funding paused' : 'Eligible to activate';
+}
+
+function renderFunding() {
+  const container = byId('funding-teams');
+  const filter = byId('funding-filter').value;
+  const teams = fundingTeams.filter((team) => !filter || fundingStatus(team) === filter);
+  container.replaceChildren();
+  if (!teams.length) {
+    container.append(element('p', 'No teams match this status.'));
+    return;
+  }
+  const table = document.createElement('table');
+  const headings = table.createTHead().insertRow();
+  for (const label of ['Team', 'Funding status', 'Credit', 'Terms', 'Entry action']) {
+    const heading = element('th', label);
+    heading.scope = 'col';
+    headings.append(heading);
+  }
+  const body = table.createTBody();
+  for (const team of teams) {
+    const row = body.insertRow();
+    row.insertCell().textContent = team.name || team.team_id;
+    row.insertCell().textContent = fundingStatus(team);
+    const credit = row.insertCell();
+    credit.append(details([['Funded after reversals', format(team.net_funded)],
+      ['Available', format(team.available)], ['Reserved', format(team.reserved)], ['Spent', format(team.spent)]]));
+    if (team.shortfall > 0) credit.append(element('strong', 'Shortfall: ' + format(team.shortfall)));
+    const terms = row.insertCell();
+    terms.textContent = team.signed_at
+      ? team.signed_name + ' · ' + team.terms_version + ' · ' + new Date(team.signed_at).toLocaleString()
+      : 'Awaiting signature';
+    action(row.insertCell(), team.entry_confirmed ? 'Revoke confirmation' : 'Confirm paid entry', async () => {
+      const question = team.entry_confirmed
+        ? 'Revoke the entry confirmation and close public funding for this team?'
+        : 'Confirm this team has paid its full race entry and completed registration?';
+      if (!window.confirm(question)) return;
+      await rpc('beb_funding_confirm_entry', {p_team: team.team_id, p_confirmed: !team.entry_confirmed});
+    }, '');
+  }
+  container.append(table);
+}
+
 async function loadOrders() {
   if (isAdmin) {
-    renderOrders(await rpc('beb_merch_staff_queue'));
+    const [teams, orders] = await Promise.all([rpc('beb_funding_staff_queue'), rpc('beb_merch_staff_queue')]);
+    fundingTeams = teams;
+    renderFunding();
+    renderOrders(orders);
+    byId('funding-panel').hidden = false;
     return;
   }
   const teamId = byId('team').value;
@@ -248,6 +321,7 @@ async function start() {
 
 byId('team').addEventListener('change', () => run(loadOrders, '', false));
 byId('refresh').addEventListener('click', () => run(loadOrders, '', false));
+byId('funding-filter').addEventListener('change', renderFunding);
 byId('request').addEventListener('input', updateProductOptions);
 byId('request').addEventListener('submit', (event) => {
   event.preventDefault();
