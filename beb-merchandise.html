@@ -37,10 +37,11 @@ dd { margin: 0; text-align: right; }
 <dl><dt>Available</dt><dd id="available"></dd><dt>Reserved</dt><dd id="reserved"></dd><dt>Spent</dt><dd id="spent"></dd></dl>
 <form id="request" hidden>
 <h2>Request a quote</h2>
-<label for="product">Product</label><select id="product" required></select>
+<label for="product">Product</label><select id="product" required><option value="">Select a product</option></select>
 <label for="quantity">Quantity</label><input id="quantity" type="number" min="1" max="100" value="1" required>
 <label for="address">Shipping name and address</label><textarea id="address" minlength="10" maxlength="500" rows="4" required></textarea>
-<div><button>Request total</button></div>
+<p id="credit-limit" role="status"></p>
+<div><button id="request-total">Request total</button></div>
 </form>
 </section>
 <section id="orders-panel" hidden>
@@ -58,6 +59,7 @@ const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD
 const format = (cents) => money.format(cents / 100);
 const status = (message) => { byId('status').textContent = message; };
 let client;
+let availableCredit = 0;
 
 if (isAdmin) {
   byId('title').textContent = 'Merchandise Orders';
@@ -110,6 +112,23 @@ function action(parent, label, operation, success) {
   button.type = 'button';
   button.addEventListener('click', () => run(operation, success));
   parent.append(button);
+  return button;
+}
+
+function updateProductOptions() {
+  const select = byId('product');
+  const quantity = byId('quantity').valueAsNumber;
+  const validQuantity = Number.isInteger(quantity) && quantity >= 1 && quantity <= 100;
+  const options = [...select.options].slice(1);
+  for (const option of options) {
+    option.disabled = validQuantity && Number(option.dataset.price) * quantity > availableCredit;
+    option.textContent = option.dataset.label + (option.disabled ? ' · Insufficient credit' : '');
+  }
+  if (select.selectedOptions[0]?.disabled) select.value = '';
+  byId('request-total').disabled = !validQuantity || !select.value;
+  byId('credit-limit').textContent = options.length && options.every((option) => option.disabled)
+    ? 'No products fit your available credit at this quantity.'
+    : 'Final quotes include applicable tax and shipping.';
 }
 
 function cents(input) {
@@ -170,7 +189,10 @@ function renderOrders(orders, teamStore) {
     }
     if (!isAdmin && order.status === 'quoted' && teamStore.entry_confirmed && !teamStore.needs_review) {
       card.append(element('p', 'Quote expires ' + new Date(order.expires_at).toLocaleString()));
-      action(card, 'Use team credit', () => rpc('beb_merch_accept_quote', {p_quote: order.id}), 'Order accepted. Credit reserved.');
+      const accept = action(card, 'Use team credit', () => rpc('beb_merch_accept_quote', {p_quote: order.id}), 'Order accepted. Credit reserved.');
+      const shortfall = order.subtotal + order.tax + order.shipping - teamStore.available;
+      accept.disabled = shortfall > 0;
+      if (shortfall > 0) card.append(element('p', 'Additional credit needed: ' + format(shortfall)));
     }
     list.append(card);
   }
@@ -184,11 +206,14 @@ async function loadOrders() {
   const teamId = byId('team').value;
   const store = teamId ? await rpc('beb_merch_team_store', {p_team: teamId}) : null;
   for (const id of ['available', 'reserved', 'spent']) byId(id).textContent = format(store?.[id] || 0);
-  byId('request').hidden = !store?.entry_confirmed || store.needs_review || !byId('product').options.length;
+  availableCredit = store?.available || 0;
+  const hasProducts = byId('product').options.length > 1;
+  byId('request').hidden = !store?.entry_confirmed || store.needs_review || !hasProducts;
+  updateProductOptions();
   renderOrders(store?.quotes || [], store);
   if (store?.needs_review) byId('orders').prepend(element('p', 'BEB is reviewing this credit balance.'));
   else if (!store?.entry_confirmed) byId('orders').prepend(element('p', 'A paid and confirmed race entry is required.'));
-  else if (!byId('product').options.length) byId('orders').prepend(element('p', 'No products are available yet.'));
+  else if (!hasProducts) byId('orders').prepend(element('p', 'No products are available yet.'));
 }
 
 async function start() {
@@ -209,7 +234,11 @@ async function start() {
     if (teamError) throw teamError;
     for (const team of teams) byId('team').add(new Option(team.team_name, team.id));
     for (const item of await rpc('beb_merch_catalog')) {
-      byId('product').add(new Option([item.name, item.variant, format(item.price)].filter(Boolean).join(' · '), item.id));
+      const label = [item.name, item.variant, format(item.price)].filter(Boolean).join(' · ');
+      const option = new Option(label, item.id);
+      option.dataset.price = item.price;
+      option.dataset.label = label;
+      byId('product').add(option);
     }
     byId('team-panel').hidden = false;
   }
@@ -219,8 +248,10 @@ async function start() {
 
 byId('team').addEventListener('change', () => run(loadOrders, '', false));
 byId('refresh').addEventListener('click', () => run(loadOrders, '', false));
+byId('request').addEventListener('input', updateProductOptions);
 byId('request').addEventListener('submit', (event) => {
   event.preventDefault();
+  if (byId('request-total').disabled) return;
   run(async () => {
     await rpc('beb_merch_request_quote', {
       p_team: byId('team').value, p_product: byId('product').value,
