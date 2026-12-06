@@ -36,6 +36,17 @@ td button { margin-top: 0; }
 <a id="back" href="team-dashboard.html">Team Dashboard</a>
 </header>
 <p id="status" role="status"></p>
+<section id="staging-login" hidden>
+<h2>Sign in to BEB Staging</h2>
+<form id="staging-login-form">
+<label for="staging-email">Staging test email</label>
+<input id="staging-email" type="email" autocomplete="username" required>
+<label for="staging-password">Staging test password</label>
+<input id="staging-password" type="password" autocomplete="current-password" required>
+<div><button id="staging-sign-in">Sign in</button></div>
+</form>
+</section>
+<button id="staging-sign-out" type="button" hidden>Sign out</button>
 <section id="team-panel" hidden>
 <h2>Team credit</h2>
 <label for="team">Team</label><select id="team"></select>
@@ -84,7 +95,7 @@ td button { margin-top: 0; }
 </section>
 </main>
 <script type="module">
-const STAGING_URL = '';
+const STAGING_URL = 'https://shcqvvqeptwwdosfvfyi.supabase.co';
 const STAGING_PUBLIC_KEY = '';
 const TEAM_CREDIT_TERMS_VERSION = 'team-credit-v1';
 const isAdmin = new URLSearchParams(location.search).get('view') === 'admin';
@@ -329,12 +340,18 @@ async function start() {
   client = createClient(STAGING_URL, STAGING_PUBLIC_KEY);
   const { data, error } = await client.auth.getUser();
   if (error || !data.user) {
-    status('Sign in through the staging dashboard to continue.');
+    byId('staging-login').hidden = false;
+    status('Use one of the test accounts created in BEB Staging.');
     return;
   }
+  await openDashboard(data.user);
+}
 
+async function openDashboard(user) {
+  byId('staging-login').hidden = true;
+  byId('staging-sign-out').hidden = false;
   if (!isAdmin) {
-    const { data: teams, error: teamError } = await client.from('teams').select('id,team_name').eq('owner_id', data.user.id);
+    const { data: teams, error: teamError } = await client.from('teams').select('id,team_name').eq('owner_id', user.id);
     if (teamError) throw teamError;
     for (const team of teams) byId('team').add(new Option(team.team_name, team.id));
     for (const item of await rpc('beb_merch_catalog')) {
@@ -384,6 +401,31 @@ byId('request').addEventListener('submit', (event) => {
     });
     event.target.reset();
   }, 'Quote requested.');
+});
+byId('staging-login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = byId('staging-sign-in');
+  if (button.disabled) return;
+  button.disabled = true;
+  status('Signing in…');
+  try {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: byId('staging-email').value.trim(), password: byId('staging-password').value
+    });
+    byId('staging-password').value = '';
+    if (error) throw error;
+    status('');
+    await openDashboard(data.user);
+  } catch (error) {
+    status(error.message || 'Unable to sign in.');
+  } finally {
+    button.disabled = false;
+  }
+});
+byId('staging-sign-out').addEventListener('click', async () => {
+  const { error } = await client.auth.signOut();
+  if (error) status(error.message);
+  else location.reload();
 });
 start().catch((error) => status(error.message || 'Unable to load merchandise.'));
 </script>
