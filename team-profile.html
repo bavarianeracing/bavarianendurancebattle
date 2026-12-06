@@ -315,41 +315,23 @@ footer {padding:35px 0;text-align:center;color:var(--muted);font-size:13px}
 </section>
   
 <section id="support-team">
-  <div class="wrap" style="text-align:center; padding:45px 0;">
-
-    <div class="eyebrow">BE PART OF THE JOURNEY</div>
-
-    <h2>Support This Team</h2>
-
-    <p style="max-width:650px; margin:15px auto 30px; color:var(--muted);">
-      Behind every endurance racing team are countless hours
-      of preparation, dedication, and passion.
-
-      Help support their journey toward the starting grid
-      of the Bavarian Endurance Battle.
-    </p>
-
-    <button
-      type="button"
-      disabled
-      style="
-        background:#6bc0ff;
-        color:#070a10;
-        border:0;
-        border-radius:8px;
-        padding:17px 36px;
-        font-size:16px;
-        font-weight:800;
-        opacity:0.55;
-        cursor:not-allowed;
-      ">
-      Support This Team
-    </button>
-
-    <p class="note" style="margin-top:15px;">
-      Team support contributions — Coming Soon
-    </p>
-
+  <div class="wrap" style="padding:45px 0;">
+    <h2>Fund Parts &amp; Apparel</h2>
+    <p id="funding-status" role="status">Team funding is currently unavailable.</p>
+    <form id="contributor-form" hidden style="max-width:600px;">
+      <p>Support <strong id="contributor-team"></strong> with merchandise credit for eligible race parts and apparel.</p>
+      <p><strong id="funding-total"></strong> funded after refunds and reversals.</p>
+      <label for="contribution-amount">Contribution amount in USD</label><br>
+      <input id="contribution-amount" required type="number" min="0.01" step="0.01" inputmode="decimal"><br>
+      <details open>
+        <summary>Contributor Terms</summary>
+        <p><strong>Your contribution is final.</strong> By completing a payment, you authorize Bavarian Endurance Battle, LLC (BEB) to apply it to the selected team’s merchandise credit for eligible parts and apparel sold by BEB.</p>
+        <p>BEB does not voluntarily refund completed contributions or pay unused credit to you or the team in cash or any other form of payment. Any refund or cash redemption required by applicable law will be honored.</p>
+      </details>
+      <label><input id="contributor-agreement" type="checkbox" required> I have read and agree to the Contributor Terms.</label>
+      <p><button type="submit">Review contribution</button></p>
+      <p id="contribution-review" role="status"></p>
+    </form>
   </div>
 </section>
 
@@ -375,6 +357,35 @@ const supabase = createClient(
   SUPABASE_URL,
   SUPABASE_KEY
 );
+const contributorForm = document.getElementById("contributor-form");
+const contributionReview = document.getElementById("contribution-review");
+const contributionCurrency = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+let fundingTeam;
+
+async function loadFunding(team) {
+  const status = document.getElementById("funding-status");
+  const { data, error } = await supabase.rpc("beb_funding_public_summary", {p_team: team.id});
+  if (error || !data) {
+    status.textContent = error ? "Team funding is currently unavailable." : "This team is not accepting contributions.";
+    return;
+  }
+
+  fundingTeam = data.name;
+  document.getElementById("contributor-team").textContent = fundingTeam;
+  document.getElementById("funding-total").textContent = contributionCurrency.format(data.net_funded / 100);
+  status.textContent = "Payment checkout is pending. This form is a preview.";
+  contributorForm.hidden = false;
+}
+
+contributorForm.addEventListener("input", () => { contributionReview.textContent = ""; });
+contributorForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (contributorForm.hidden || !fundingTeam || !contributorForm.reportValidity()) return;
+  const amount = document.getElementById("contribution-amount").valueAsNumber;
+  contributionReview.textContent = contributionCurrency.format(amount) + " for " + fundingTeam
+    + ". Payment checkout is not available yet. No payment was collected.";
+});
+
   const urlParams = new URLSearchParams(window.location.search);
 const teamSlug = urlParams.get("team");
   const teamId = urlParams.get("id");
@@ -427,7 +438,8 @@ document.getElementById("profileDrivers").textContent = "No team selected.";
   team.hometown || "—";
     document.getElementById("profileTeamStory").textContent =
   team.team_story || "This team has not added its story yet.";
-    const { data: drivers, error: driversError } = await supabase
+    void loadFunding(team);
+  const { data: drivers, error: driversError } = await supabase
   .from("team_drivers")
     .select("driver_name,hometown")
   .eq("team_id", team.id)
