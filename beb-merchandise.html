@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEB Parts &amp; Apparel</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b111b; color: #f2f6fc; font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 860px; margin: auto; padding: 32px 20px; }
+h1 { font-size: clamp(34px, 7vw, 58px); line-height: 1.1; margin: 14px 0; }
+section, article { padding: 18px 0; border-bottom: 1px solid #364760; }
+h2, h3 { line-height: 1.2; }
+small, label { display: block; color: #c5d3e6; }
+label { margin-top: 10px; }
+a { color: #88d4ff; }
+button, input, select, textarea { font: inherit; padding: 8px 12px; border-radius: 6px; }
+input, select, textarea { width: min(100%, 480px); background: #152033; color: inherit; border: 1px solid #7084a1; }
+button { background: #88d4ff; color: #0b111b; border: 0; font-weight: 700; margin: 10px 8px 0 0; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
+dd { margin: 0; text-align: right; }
+.address { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<small>Bavarian Endurance Battle · Staging</small>
+<h1 id="title">Parts &amp; Apparel</h1>
+<a id="back" href="team-dashboard.html">Team Dashboard</a>
+</header>
+<p id="status" role="status"></p>
+<section id="team-panel" hidden>
+<h2>Team credit</h2>
+<label for="team">Team</label><select id="team"></select>
+<dl><dt>Available</dt><dd id="available"></dd><dt>Reserved</dt><dd id="reserved"></dd><dt>Spent</dt><dd id="spent"></dd></dl>
+<form id="request" hidden>
+<h2>Request a quote</h2>
+<label for="product">Product</label><select id="product" required></select>
+<label for="quantity">Quantity</label><input id="quantity" type="number" min="1" max="100" value="1" required>
+<label for="address">Shipping name and address</label><textarea id="address" minlength="10" maxlength="500" rows="4" required></textarea>
+<div><button>Request total</button></div>
+</form>
+</section>
+<section id="orders-panel" hidden>
+<h2 id="orders-title">Quotes &amp; orders</h2>
+<button id="refresh">Refresh</button>
+<div id="orders"></div>
+</section>
+</main>
+<script type="module">
+const STAGING_URL = '';
+const STAGING_PUBLIC_KEY = '';
+const isAdmin = new URLSearchParams(location.search).get('view') === 'admin';
+const byId = (id) => document.getElementById(id);
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const format = (cents) => money.format(cents / 100);
+const status = (message) => { byId('status').textContent = message; };
+let client;
+
+if (isAdmin) {
+  byId('title').textContent = 'Merchandise Orders';
+  byId('back').href = 'team-admin.html';
+  byId('back').textContent = 'BEB Admin';
+}
+
+async function rpc(name, args) {
+  const { data, error } = await client.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+
+function element(tag, value) {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  return node;
+}
+
+function details(rows) {
+  const list = document.createElement('dl');
+  for (const [label, value] of rows) list.append(element('dt', label), element('dd', value));
+  return list;
+}
+
+async function run(operation, success = '', refresh = true) {
+  if (byId('orders-panel').inert) return;
+  const team = byId('team-panel');
+  const orders = byId('orders-panel');
+  team.inert = true;
+  orders.inert = true;
+  status('');
+  try {
+    await operation();
+    if (refresh) {
+      try { await loadOrders(); }
+      catch { status('Action saved. Refresh to reload the dashboard.'); return; }
+    }
+    status(success);
+  } catch (error) {
+    status(error.message || 'Unable to complete the request.');
+  } finally {
+    team.inert = false;
+    orders.inert = false;
+  }
+}
+
+function action(parent, label, operation, success) {
+  const button = element('button', label);
+  button.type = 'button';
+  button.addEventListener('click', () => run(operation, success));
+  parent.append(button);
+}
+
+function cents(input) {
+  const match = input.trim().match(/^(\d{1,7})(?:\.(\d{1,2}))?$/);
+  if (!match) throw new Error('Enter a dollar amount such as 7.83 or 0.');
+  return Number(match[1]) * 100 + Number((match[2] || '').padEnd(2, '0'));
+}
+
+function quoteForm(order) {
+  const form = document.createElement('form');
+  for (const [field, name] of [['tax', 'Sales tax ($)'], ['shipping', 'Shipping ($)']]) {
+    const label = element('label', name);
+    const input = document.createElement('input');
+    input.name = field;
+    input.inputMode = 'decimal';
+    input.required = true;
+    label.append(document.createElement('br'), input);
+    form.append(label);
+  }
+  form.append(element('button', 'Send quote'));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    run(() => rpc('beb_merch_staff_quote', {
+      p_quote: order.id,
+      p_tax: cents(form.elements.tax.value),
+      p_shipping: cents(form.elements.shipping.value),
+      p_expected_subtotal: order.subtotal
+    }), 'Quote sent.');
+  });
+  return form;
+}
+
+function renderOrders(orders, teamStore) {
+  const list = byId('orders');
+  list.replaceChildren();
+  if (!orders.length) list.append(element('p', 'No merchandise orders or quotes yet.'));
+  for (const order of orders) {
+    const card = document.createElement('article');
+    card.append(element('h3', order.product), element('p', order.variant));
+    const rows = [['Reference', order.id], ['Quantity', order.quantity], ['Status', order.status]];
+    if (order.subtotal != null) rows.push(['Merchandise', format(order.subtotal)]);
+    if (order.tax != null) rows.push(['Sales tax', format(order.tax)], ['Shipping', format(order.shipping)],
+      ['Total', format(order.subtotal + order.tax + order.shipping)]);
+    if (isAdmin) {
+      rows.push(['Team ID', order.team_id], ['Supplier', order.supplier], ['SKU', order.sku],
+        ['Supplier cost', format(order.supplier_cost)]);
+    }
+    card.append(details(rows));
+    if (isAdmin) {
+      const address = element('p', order.ship_to);
+      address.className = 'address';
+      card.append(element('strong', 'Ship to'), address);
+      if (order.status === 'requested') card.append(quoteForm(order));
+      if (order.status === 'reserved') {
+        action(card, 'Mark fulfilled', () => rpc('beb_merch_staff_close', {p_order: order.id, p_status: 'fulfilled'}), 'Order marked fulfilled.');
+        action(card, 'Cancel and release credit', () => rpc('beb_merch_staff_close', {p_order: order.id, p_status: 'cancelled'}), 'Order canceled. Credit released.');
+      }
+    }
+    if (!isAdmin && order.status === 'quoted' && teamStore.entry_confirmed && !teamStore.needs_review) {
+      card.append(element('p', 'Quote expires ' + new Date(order.expires_at).toLocaleString()));
+      action(card, 'Use team credit', () => rpc('beb_merch_accept_quote', {p_quote: order.id}), 'Order accepted. Credit reserved.');
+    }
+    list.append(card);
+  }
+}
+
+async function loadOrders() {
+  if (isAdmin) {
+    renderOrders(await rpc('beb_merch_staff_queue'));
+    return;
+  }
+  const teamId = byId('team').value;
+  const store = teamId ? await rpc('beb_merch_team_store', {p_team: teamId}) : null;
+  for (const id of ['available', 'reserved', 'spent']) byId(id).textContent = format(store?.[id] || 0);
+  byId('request').hidden = !store?.entry_confirmed || store.needs_review || !byId('product').options.length;
+  renderOrders(store?.quotes || [], store);
+  if (store?.needs_review) byId('orders').prepend(element('p', 'BEB is reviewing this credit balance.'));
+  else if (!store?.entry_confirmed) byId('orders').prepend(element('p', 'A paid and confirmed race entry is required.'));
+  else if (!byId('product').options.length) byId('orders').prepend(element('p', 'No products are available yet.'));
+}
+
+async function start() {
+  if (!STAGING_URL || !STAGING_PUBLIC_KEY) {
+    status('This branch needs a staging Supabase configuration before the store can open.');
+    return;
+  }
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  client = createClient(STAGING_URL, STAGING_PUBLIC_KEY);
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user) {
+    status('Sign in through the staging dashboard to continue.');
+    return;
+  }
+
+  if (!isAdmin) {
+    const { data: teams, error: teamError } = await client.from('teams').select('id,team_name').eq('owner_id', data.user.id);
+    if (teamError) throw teamError;
+    for (const team of teams) byId('team').add(new Option(team.team_name, team.id));
+    for (const item of await rpc('beb_merch_catalog')) {
+      byId('product').add(new Option([item.name, item.variant, format(item.price)].filter(Boolean).join(' · '), item.id));
+    }
+    byId('team-panel').hidden = false;
+  }
+  await loadOrders();
+  byId('orders-panel').hidden = false;
+}
+
+byId('team').addEventListener('change', () => run(loadOrders, '', false));
+byId('refresh').addEventListener('click', () => run(loadOrders, '', false));
+byId('request').addEventListener('submit', (event) => {
+  event.preventDefault();
+  run(async () => {
+    await rpc('beb_merch_request_quote', {
+      p_team: byId('team').value, p_product: byId('product').value,
+      p_quantity: Number(byId('quantity').value), p_ship_to: byId('address').value
+    });
+    event.target.reset();
+  }, 'Quote requested.');
+});
+start().catch((error) => status(error.message || 'Unable to load merchandise.'));
+</script>
+</body>
+</html>
