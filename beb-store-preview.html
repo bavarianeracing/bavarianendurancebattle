@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BEB Merchandise Store Preview</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0b111b; color: #f2f6fc; font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 860px; margin: auto; padding: 36px 20px; }
+header, section { border-bottom: 1px solid #364760; padding: 18px 0; }
+h1, h2 { line-height: 1.15; }
+h1 { font-size: clamp(34px, 7vw, 62px); margin: 10px 0; }
+p, dd { margin: 8px 0; }
+dl { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+dd { margin: 0; text-align: right; }
+label { display: block; margin-top: 12px; }
+input, select, button { font: inherit; padding: 8px 12px; border-radius: 6px; }
+select, input { background: #152033; color: inherit; border: 1px solid #7084a1; width: min(100%, 320px); }
+button { background: #88d4ff; color: #0b111b; border: 0; font-weight: 700; margin: 8px 8px 0 0; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+small { color: #c1cee0; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<small>Bavarian Endurance Battle · Test preview</small>
+<h1>Parts &amp; Apparel</h1>
+<p>Sample Team #99 · Paid race entry · No real payments or supplier orders</p>
+</header>
+<section aria-labelledby="credit-title">
+<h2 id="credit-title">Team credit</h2>
+<dl><dt>Available</dt><dd id="available"></dd><dt>Reserved</dt><dd id="reserved"></dd><dt>Spent</dt><dd id="spent"></dd></dl>
+</section>
+<section aria-labelledby="product-title">
+<h2 id="product-title">Endurance brake pads</h2>
+<p>Sample products and fitment.</p>
+<form id="order-form">
+<label for="variant">Fitment</label>
+<select id="variant">
+<option value="front">E36 front</option>
+<option value="rear">E36 rear</option>
+</select>
+<label for="quantity">Quantity</label>
+<input id="quantity" type="number" min="1" max="5" value="1" required>
+<dl><dt>Merchandise</dt><dd id="subtotal"></dd><dt>Illustrative tax (8.5%)</dt><dd id="tax"></dd><dt>Shipping</dt><dd>$0.00</dd><dt>Total credit</dt><dd id="total"></dd></dl>
+<button id="submit">Reserve test order</button>
+</form>
+<p id="status" role="status"></p>
+</section>
+<section aria-labelledby="admin-title">
+<h2 id="admin-title">BEB admin · Supplier voucher</h2>
+<p id="empty">Submit a test order to see the voucher.</p>
+<div id="voucher" hidden>
+<dl><dt>Order</dt><dd id="reference"></dd><dt>Supplier</dt><dd>Sample Parts Supplier</dd><dt>Supplier SKU</dt><dd id="sku"></dd><dt>Quantity</dt><dd id="units"></dd><dt>Supplier cost</dt><dd id="cost"></dd><dt>Retail margin before expenses</dt><dd id="margin"></dd><dt>Order status</dt><dd id="state"></dd></dl>
+<button id="fulfill">Mark fulfilled</button><button id="cancel">Cancel and release credit</button>
+</div>
+<button id="reset">Reset preview</button>
+</section>
+</main>
+<script>
+'use strict';
+const products = {
+  front: { sku: 'DEMO-E36-F', price: 9217, cost: 7000 },
+  rear: { sku: 'DEMO-E36-R', price: 7800, cost: 5800 }
+};
+const initialCredit = 25000;
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const get = (id) => document.getElementById(id);
+let order;
+let spent = 0;
+let sequence = 0;
+
+function quote() {
+  const item = products[get('variant').value];
+  const quantity = Number(get('quantity').value);
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 5) return null;
+  const subtotal = item.price * quantity;
+  const tax = Math.round(subtotal * 85 / 1000);
+  return { sku: item.sku, quantity, subtotal, tax, total: subtotal + tax, cost: item.cost * quantity };
+}
+
+function render() {
+  const pending = order?.status === 'Reserved';
+  const reserved = pending ? order.total : 0;
+  const available = initialCredit - spent - reserved;
+  for (const [id, amount] of Object.entries({ available, reserved, spent })) {
+    get(id).textContent = money.format(amount / 100);
+  }
+  const selection = quote();
+  for (const id of ['subtotal', 'tax', 'total']) {
+    get(id).textContent = selection ? money.format(selection[id] / 100) : '—';
+  }
+  get('submit').disabled = pending || !selection || selection.total > available;
+  get('empty').hidden = Boolean(order);
+  get('voucher').hidden = !order;
+  if (order) {
+    get('reference').textContent = order.reference;
+    get('sku').textContent = order.sku;
+    get('units').textContent = order.quantity;
+    get('cost').textContent = money.format(order.cost / 100);
+    get('margin').textContent = money.format((order.subtotal - order.cost) / 100);
+    get('state').textContent = order.status;
+  }
+  get('fulfill').disabled = !pending;
+  get('cancel').disabled = !pending;
+  if (pending) get('status').textContent = 'Credit reserved. Review the supplier voucher below.';
+  else if (selection && selection.total > available) get('status').textContent = 'Insufficient available credit for this selection.';
+  else get('status').textContent = '';
+}
+
+get('order-form').addEventListener('input', render);
+get('order-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const selection = quote();
+  if (!selection || order?.status === 'Reserved' || selection.total > initialCredit - spent) return;
+  order = { ...selection, reference: 'DEMO-' + (++sequence), status: 'Reserved' };
+  render();
+});
+get('fulfill').addEventListener('click', () => {
+  if (order?.status !== 'Reserved') return;
+  spent += order.total;
+  order.status = 'Fulfilled';
+  render();
+});
+get('cancel').addEventListener('click', () => {
+  if (order?.status !== 'Reserved') return;
+  order.status = 'Canceled';
+  render();
+});
+get('reset').addEventListener('click', () => {
+  order = undefined;
+  spent = 0;
+  sequence = 0;
+  get('order-form').reset();
+  render();
+});
+render();
+</script>
+</body>
+</html>
