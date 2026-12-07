@@ -280,6 +280,39 @@ function updateStaffOrders(orders) {
   renderStaffOrders();
 }
 
+function fulfillmentForm(order) {
+  const form = document.createElement('form');
+  for (const [field, labelText, maxLength] of [
+    ['invoice', 'Supplier invoice reference', 120],
+    ['carrier', 'Carrier', 80],
+    ['tracking', 'Tracking number', 120]
+  ]) {
+    const label = element('label', labelText);
+    const input = document.createElement('input');
+    input.name = field;
+    input.maxLength = maxLength;
+    input.required = true;
+    label.append(document.createElement('br'), input);
+    form.append(label);
+  }
+  form.append(element('button', 'Record shipment and fulfill'));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    run(() => rpc('beb_merch_staff_fulfill', {
+      p_order: order.id, p_invoice: form.elements.invoice.value.trim(),
+      p_carrier: form.elements.carrier.value.trim(), p_tracking: form.elements.tracking.value.trim()
+    }), 'Shipment recorded and order fulfilled.');
+  });
+  return form;
+}
+
+async function withShipping(orders) {
+  const ids = orders.filter((order) => order.status === 'fulfilled').map((order) => order.id);
+  if (!ids.length) return orders;
+  const records = await rpc('beb_merch_shipping', {p_orders: ids});
+  return orders.map((order) => ({...order, shippingRecord: records[order.id]}));
+}
+
 function renderOrders(orders, teamStore) {
   const teamNames = new Map(fundingTeams.map((team) => [team.team_id, team.name]));
   const list = byId('orders');
@@ -298,6 +331,10 @@ function renderOrders(orders, teamStore) {
       rows.push(['Team ID', order.team_id], ['Supplier', order.supplier], ['SKU', order.sku],
         ['Supplier cost', format(order.supplier_cost)]);
     }
+    if (order.shippingRecord) {
+      rows.push(['Carrier', order.shippingRecord.carrier], ['Tracking', order.shippingRecord.tracking]);
+      if (isAdmin && order.shippingRecord.supplier_invoice) rows.push(['Supplier invoice', order.shippingRecord.supplier_invoice]);
+    }
     card.append(details(rows));
     if (!isAdmin && order.status === 'quoted') {
       card.append(element('p', 'Merchandise purchases are final. BEB accepts returns or exchanges for items received damaged or with a manufacturing defect. Rights and remedies required by law still apply.'));
@@ -308,7 +345,7 @@ function renderOrders(orders, teamStore) {
       card.append(element('strong', 'Ship to'), address);
       if (order.status === 'requested') card.append(quoteForm(order));
       if (order.status === 'reserved') {
-        action(card, 'Mark fulfilled', () => rpc('beb_merch_staff_close', {p_order: order.id, p_status: 'fulfilled'}), 'Order marked fulfilled.');
+        card.append(fulfillmentForm(order));
         action(card, 'Cancel and release credit', () => rpc('beb_merch_staff_close', {p_order: order.id, p_status: 'cancelled'}), 'Order canceled. Credit released.');
       }
     }
@@ -434,7 +471,7 @@ async function loadOrders() {
     const [teams, orders] = await Promise.all([rpc('beb_funding_staff_queue'), rpc('beb_merch_staff_queue')]);
     fundingTeams = teams;
     renderFunding();
-    updateStaffOrders(orders);
+    updateStaffOrders(await withShipping(orders));
     byId('funding-panel').hidden = false;
     byId('contributions-panel').hidden = false;
     return;
@@ -450,7 +487,7 @@ async function loadOrders() {
   const hasProducts = byId('product').options.length > 1;
   byId('request').hidden = !store?.entry_confirmed || store.needs_review || !hasProducts;
   updateProductOptions();
-  renderOrders(store?.quotes || [], store);
+  renderOrders(await withShipping(store?.quotes || []), store);
   if (store?.needs_review) byId('orders').prepend(element('p', 'BEB is reviewing this credit balance.'));
   else if (!store?.entry_confirmed) byId('orders').prepend(element('p', 'A paid and confirmed race entry is required.'));
   else if (!hasProducts) byId('orders').prepend(element('p', 'No products are available yet.'));
