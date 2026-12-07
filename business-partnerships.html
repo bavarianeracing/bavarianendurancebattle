@@ -210,6 +210,47 @@
 
     .navlinks a:hover{color:#fff}
 
+    .sponsors{
+      padding:clamp(120px,12vw,148px) 0 clamp(32px,5vw,58px);
+      text-align:center;
+      border-bottom:1px solid var(--line);
+      background:radial-gradient(ellipse at 50% 0%,#142238,var(--bg) 76%);
+    }
+
+    .sponsors h2{
+      margin-bottom:22px;
+      font-size:clamp(1.75rem,3.5vw,2.75rem);
+    }
+
+    .sponsor-logos{
+      display:flex;
+      flex-wrap:wrap;
+      justify-content:center;
+      gap:16px;
+      margin:0;
+      padding:0;
+      list-style:none;
+    }
+
+    .sponsor-logos li{
+      display:grid;
+      place-items:center;
+      width:min(100%,290px);
+      min-height:112px;
+      padding:20px 24px;
+      background:#fff;
+      border:1px solid #dce3ee;
+      border-radius:14px;
+    }
+
+    .sponsor-logos img{
+      display:block;
+      width:100%;
+      max-height:72px;
+      height:auto;
+      object-fit:contain;
+    }
+
     .hero{
       min-height:82vh;
       display:grid;
@@ -579,6 +620,15 @@
 </header>
 
 <main>
+
+<section class="sponsors" aria-labelledby="sponsors-heading">
+  <div class="wrap">
+    <h2 id="sponsors-heading">Our Sponsors</h2>
+    <ul class="sponsor-logos" role="list">
+      <li><img src="sketch.png" alt="Dieseldorff Coffee" width="587" height="105"></li>
+    </ul>
+  </div>
+</section>
 
 <section class="hero">
 
