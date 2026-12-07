@@ -26,6 +26,12 @@ dd { margin: 0; text-align: right; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 10px; border-bottom: 1px solid #364760; text-align: left; vertical-align: top; }
 td button { margin-top: 0; }
+#print-order { display: none; }
+@media print {
+  body { background: white; color: black; }
+  main { display: none !important; }
+  #print-order { display: block; }
+}
 </style>
 </head>
 <body>
@@ -123,6 +129,7 @@ td button { margin-top: 0; }
 <div id="orders"></div>
 </section>
 </main>
+<section id="print-order" aria-label="Printable order summary"></section>
 <script type="module">
 const STAGING_URL = 'https://shcqvvqeptwwdosfvfyi.supabase.co';
 const STAGING_PUBLIC_KEY = 'sb_publishable_toLMpaCG-0cPpaGHvLnIdw_a8tbFwYc';
@@ -332,6 +339,27 @@ async function withShipping(orders) {
   return orders.map((order) => ({...order, shippingRecord: records[order.id]}));
 }
 
+function printOrder(order) {
+  const receipt = byId('print-order');
+  const amount = Number(order.subtotal) + Number(order.tax) + Number(order.shipping);
+  const rows = [
+    ['Order reference', order.id], ['Product', order.product], ['Option', order.variant],
+    ['Quantity', order.quantity], ['Merchandise', format(order.subtotal)],
+    ['Sales tax', format(order.tax)], ['Shipping', format(order.shipping)],
+    ['Total', format(amount)], ['Team credit used', format(amount)]
+  ];
+  if (order.shippingRecord) {
+    rows.push(['Carrier', order.shippingRecord.carrier], ['Tracking', order.shippingRecord.tracking]);
+  }
+  receipt.replaceChildren(
+    element('p', 'Bavarian Endurance Battle · Staging'),
+    element('h1', 'Order summary'),
+    element('p', byId('team').selectedOptions[0]?.textContent || ''),
+    details(rows)
+  );
+  window.print();
+}
+
 function renderOrders(orders, teamStore) {
   const teamNames = new Map(fundingTeams.map((team) => [team.team_id, team.name]));
   const list = byId('orders');
@@ -355,6 +383,12 @@ function renderOrders(orders, teamStore) {
       if (isAdmin && order.shippingRecord.supplier_invoice) rows.push(['Supplier invoice', order.shippingRecord.supplier_invoice]);
     }
     card.append(details(rows));
+    if (!isAdmin && order.status === 'fulfilled') {
+      const button = element('button', 'Print order summary');
+      button.type = 'button';
+      button.addEventListener('click', () => printOrder(order));
+      card.append(button);
+    }
     if (!isAdmin && order.status === 'quoted') {
       card.append(element('p', 'Merchandise purchases are final. BEB accepts returns or exchanges for items received damaged or with a manufacturing defect. Rights and remedies required by law still apply.'));
     }
