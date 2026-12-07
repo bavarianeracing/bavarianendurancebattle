@@ -97,6 +97,22 @@ td button { margin-top: 0; }
 <p id="contribution-status" role="status"></p>
 <div id="contributions"></div>
 </section>
+<section id="catalog-panel" hidden>
+<h2>Supplier Catalog</h2>
+<p>Add one row for each supplier SKU. New items start as drafts.</p>
+<form id="catalog-add">
+<label for="catalog-name">Product name</label><input id="catalog-name" name="product_name" maxlength="160" required>
+<label for="catalog-category">Category</label><select id="catalog-category" name="category"><option value="parts">Parts</option><option value="apparel">Apparel</option></select>
+<label for="catalog-variant">Option (size or fitment)</label><input id="catalog-variant" name="variant" maxlength="120" required>
+<label for="catalog-supplier">Supplier</label><input id="catalog-supplier" name="supplier" maxlength="160" required>
+<label for="catalog-sku">Supplier SKU</label><input id="catalog-sku" name="sku" maxlength="120" required>
+<label for="catalog-cost">Supplier cost ($)</label><input id="catalog-cost" name="cost" inputmode="decimal" required>
+<label for="catalog-price">Team price ($)</label><input id="catalog-price" name="price" inputmode="decimal" required>
+<div><button type="submit">Save draft product</button></div>
+</form>
+<button id="load-catalog" type="button">Load catalog</button>
+<div id="staff-catalog"></div>
+</section>
 <section id="orders-panel" hidden>
 <h2 id="orders-title">Quotes &amp; orders</h2>
 <button id="refresh">Refresh</button>
@@ -151,9 +167,11 @@ async function run(operation, success = '', refresh = true) {
   const team = byId('team-panel');
   const orders = byId('orders-panel');
   const funding = byId('funding-panel');
+  const catalog = byId('catalog-panel');
   team.inert = true;
   orders.inert = true;
   funding.inert = true;
+  catalog.inert = true;
   status('');
   try {
     await operation();
@@ -168,13 +186,14 @@ async function run(operation, success = '', refresh = true) {
     team.inert = false;
     orders.inert = false;
     funding.inert = false;
+    catalog.inert = false;
   }
 }
 
-function action(parent, label, operation, success) {
+function action(parent, label, operation, success, refresh = true) {
   const button = element('button', label);
   button.type = 'button';
-  button.addEventListener('click', () => run(operation, success));
+  button.addEventListener('click', () => run(operation, success, refresh));
   parent.append(button);
   return button;
 }
@@ -466,6 +485,31 @@ async function loadContributions() {
   }
 }
 
+async function loadStaffCatalog() {
+  const products = await rpc('beb_merch_staff_catalog');
+  const list = byId('staff-catalog');
+  list.replaceChildren();
+  if (!products.length) list.append(element('p', 'The supplier catalog is empty.'));
+  for (const product of products) {
+    const card = document.createElement('article');
+    card.append(element('h3', product.name + ' · ' + product.variant), details([
+      ['Supplier', product.supplier], ['SKU', product.sku],
+      ['Supplier cost', format(product.supplier_cost)], ['Team price', format(product.price)],
+      ['Status', product.active ? 'Active' : 'Hidden']
+    ]));
+    action(card, product.active ? 'Hide from store' : 'Publish product', async () => {
+      await rpc('beb_merch_staff_set_product_active', {p_product: product.id, p_active: !product.active});
+      await refreshStaffCatalogAfterSave();
+    }, 'Product availability updated.', false);
+    list.append(card);
+  }
+}
+
+async function refreshStaffCatalogAfterSave() {
+  try { await loadStaffCatalog(); }
+  catch { byId('staff-catalog').replaceChildren(element('p', 'Change saved. Click Load catalog to refresh.')); }
+}
+
 async function loadOrders() {
   if (isAdmin) {
     const [teams, orders] = await Promise.all([rpc('beb_funding_staff_queue'), rpc('beb_merch_staff_queue')]);
@@ -474,6 +518,7 @@ async function loadOrders() {
     updateStaffOrders(await withShipping(orders));
     byId('funding-panel').hidden = false;
     byId('contributions-panel').hidden = false;
+    byId('catalog-panel').hidden = false;
     return;
   }
   const teamId = byId('team').value;
@@ -529,6 +574,21 @@ byId('team').addEventListener('change', () => {
   run(loadOrders, '', false);
 });
 byId('load-contributions').addEventListener('click', loadContributions);
+byId('load-catalog').addEventListener('click', () => run(loadStaffCatalog, '', false));
+byId('catalog-add').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  run(async () => {
+    const fields = form.elements;
+    await rpc('beb_merch_staff_add_product', {
+      p_name: fields.product_name.value, p_category: fields.category.value,
+      p_variant: fields.variant.value, p_supplier: fields.supplier.value,
+      p_sku: fields.sku.value, p_supplier_cost: cents(fields.cost.value), p_price: cents(fields.price.value)
+    });
+    form.reset();
+    await refreshStaffCatalogAfterSave();
+  }, 'Draft product saved.', false);
+});
 byId('refresh').addEventListener('click', () => run(loadOrders, '', false));
 byId('funding-filter').addEventListener('change', renderFunding);
 byId('funding-activation').addEventListener('submit', (event) => {
