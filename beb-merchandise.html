@@ -242,19 +242,21 @@ function updateProductOptions() {
   const options = [...select.options].slice(1);
   for (const [index, variants] of catalogGroups.entries()) {
     const option = byId('product').options[index + 1];
-    option.disabled = validQuantity && variants.every((item) => Number(item.price) * quantity > availableCredit);
+    const needsCard = validQuantity && variants.every((item) => Number(item.price) * quantity > availableCredit);
+    option.disabled = availableCredit <= 0;
     const { name, category } = variants[0];
-    option.textContent = name + ' · ' + category + (option.disabled ? ' · Insufficient credit' : '');
+    option.textContent = name + ' · ' + category + (option.disabled ? ' · No team credit' : needsCard ? ' · Card difference' : '');
   }
   for (const option of options) {
-    option.disabled = validQuantity && Number(option.dataset.price) * quantity > availableCredit;
-    option.textContent = option.dataset.label + (option.disabled ? ' · Insufficient credit' : '');
+    const needsCard = validQuantity && Number(option.dataset.price) * quantity > availableCredit;
+    option.disabled = availableCredit <= 0;
+    option.textContent = option.dataset.label + (option.disabled ? ' · No team credit' : needsCard ? ' · Card difference' : '');
   }
   if (select.selectedOptions[0]?.disabled) select.value = '';
   byId('request-total').disabled = !validQuantity || !select.value;
   byId('credit-limit').textContent = options.length && options.every((option) => option.disabled)
-    ? 'No options for this product fit your available credit at this quantity.'
-    : 'Final quotes include applicable tax and shipping.';
+    ? 'Available team credit is required to request a quote.'
+    : 'Final quotes include tax and shipping. Card payments for any difference are preview only.';
 }
 
 function cents(input) {
@@ -360,6 +362,12 @@ function printOrder(order) {
   window.print();
 }
 
+function paymentBreakdown(order, available) {
+  const total = Number(order.subtotal) + Number(order.tax) + Number(order.shipping);
+  const credit = Math.min(total, Math.max(0, Number(available)));
+  return {credit, card: total - credit};
+}
+
 function renderOrders(orders, teamStore) {
   const teamNames = new Map(fundingTeams.map((team) => [team.team_id, team.name]));
   const list = byId('orders');
@@ -404,10 +412,19 @@ function renderOrders(orders, teamStore) {
     }
     if (!isAdmin && order.status === 'quoted' && teamStore.entry_confirmed && !teamStore.needs_review) {
       card.append(element('p', 'Quote expires ' + new Date(order.expires_at).toLocaleString()));
-      const accept = action(card, 'Use team credit', () => rpc('beb_merch_accept_quote', {p_quote: order.id}), 'Order accepted. Credit reserved.');
-      const shortfall = order.subtotal + order.tax + order.shipping - teamStore.available;
-      accept.disabled = shortfall > 0;
-      if (shortfall > 0) card.append(element('p', 'Additional credit needed: ' + format(shortfall)));
+      const payment = paymentBreakdown(order, teamStore.available);
+      card.append(details([
+        ['Team credit applied', format(payment.credit)],
+        ['Amount remaining by card', format(payment.card)]
+      ]));
+      if (payment.card > 0) {
+        const button = element('button', 'Pay the difference');
+        button.type = 'button';
+        button.disabled = true;
+        card.append(button, element('p', 'Card checkout is pending. Reviewing this split does not reserve credit.'));
+      } else {
+        action(card, 'Use team credit', () => rpc('beb_merch_accept_quote', {p_quote: order.id}), 'Order accepted. Credit reserved.');
+      }
     }
     list.append(card);
   }
