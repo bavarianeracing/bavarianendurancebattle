@@ -52,7 +52,11 @@ begin
     then raise exception 'Accepting the quote did not reserve exactly $32.55.'; end if;
 
     perform set_config('request.jwt.claim.sub', admin_uid::text, true);
-    perform public.beb_merch_staff_close(quote_id, final_status);
+    if final_status = 'fulfilled' and to_regprocedure('public.beb_merch_staff_fulfill(uuid,text,text,text)') is not null then
+      perform public.beb_merch_staff_fulfill(quote_id, 'TEST-INVOICE', 'Test Carrier', 'TEST-TRACKING');
+    else
+      perform public.beb_merch_staff_close(quote_id, final_status);
+    end if;
     perform set_config('request.jwt.claim.sub', owner_uid::text, true);
     current_state := public.beb_merch_team_store(team_id);
 
