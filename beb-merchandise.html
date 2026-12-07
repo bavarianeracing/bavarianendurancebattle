@@ -89,6 +89,13 @@ td button { margin-top: 0; }
 </select>
 <div class="table-scroll" id="funding-teams" tabindex="0" aria-label="Team funding records"></div>
 </section>
+<section id="contributions-panel" hidden>
+<h2>Contributions &amp; Refunds</h2>
+<p>Most recent 50 checkout attempts.</p>
+<button id="load-contributions" type="button">Load contributions</button>
+<p id="contribution-status" role="status"></p>
+<div id="contributions"></div>
+</section>
 <section id="orders-panel" hidden>
 <h2 id="orders-title">Quotes &amp; orders</h2>
 <button id="refresh">Refresh</button>
@@ -370,6 +377,54 @@ function renderTeamFunding(funding) {
   byId('team-funding-status').textContent = message;
 }
 
+async function loadContributions() {
+  const button = byId('load-contributions');
+  const message = byId('contribution-status');
+  if (button.disabled) return;
+  button.disabled = true;
+  message.textContent = 'Loading contributions…';
+  try {
+    const records = await rpc('beb_contribution_staff_report', {p_limit: 50});
+    const list = byId('contributions');
+    list.replaceChildren();
+    for (const record of records) {
+      const card = document.createElement('article');
+      const net = Number(record.net_credit);
+      const state = !record.paid_at ? 'Unpaid'
+        : net === 0 ? 'Fully reversed'
+        : net < Number(record.amount) ? 'Partially reversed' : 'Paid';
+      card.append(element('h3', record.team_name), details([
+        ['Status', state], ['Checkout', record.checkout_id],
+        ['Amount', format(record.amount)], ['Net team credit', format(net)],
+        ['Terms version', record.terms_version],
+        ['Accepted', new Date(record.accepted_at).toLocaleString()]
+      ]));
+      if (record.paid_at) {
+        card.append(details([
+          ['Processor', record.processor], ['Processor reference', record.processor_payment_id],
+          ['Ledger reference', record.ledger_payment_ref],
+          ['Posted', new Date(record.paid_at).toLocaleString()]
+        ]));
+        if (record.funding_active_at_posting === false) {
+          card.append(element('p', 'Payment posted after funding closed. Review this contribution.'));
+        }
+      }
+      for (const reversal of record.reversals) {
+        card.append(details([
+          ['Reversal reference', reversal.reference], ['Amount reversed', format(reversal.amount)],
+          ['Posted', new Date(reversal.posted_at).toLocaleString()]
+        ]));
+      }
+      list.append(card);
+    }
+    message.textContent = records.length ? '' : 'No contributions to show.';
+  } catch (error) {
+    message.textContent = error.message || 'Unable to load contributions.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadOrders() {
   if (isAdmin) {
     const [teams, orders] = await Promise.all([rpc('beb_funding_staff_queue'), rpc('beb_merch_staff_queue')]);
@@ -377,6 +432,7 @@ async function loadOrders() {
     renderFunding();
     updateStaffOrders(orders);
     byId('funding-panel').hidden = false;
+    byId('contributions-panel').hidden = false;
     return;
   }
   const teamId = byId('team').value;
@@ -431,6 +487,7 @@ byId('team').addEventListener('change', () => {
   renderTeamFunding(null);
   run(loadOrders, '', false);
 });
+byId('load-contributions').addEventListener('click', loadContributions);
 byId('refresh').addEventListener('click', () => run(loadOrders, '', false));
 byId('funding-filter').addEventListener('change', renderFunding);
 byId('funding-activation').addEventListener('submit', (event) => {
