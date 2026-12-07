@@ -52,6 +52,7 @@ td button { margin-top: 0; }
 <label for="team">Team</label><select id="team"></select>
 <dl><dt>Available</dt><dd id="available"></dd><dt>Reserved</dt><dd id="reserved"></dd><dt>Spent</dt><dd id="spent"></dd></dl>
 <h2>Fund Parts &amp; Apparel</h2>
+<p><strong>Draft withdrawal policy for staging review.</strong> If a team voluntarily withdraws after paying its race entry and activating funding, BEB closes the campaign and resolves open orders. BEB then refunds remaining unused sponsor-funded credit to the original contributors, less applicable processing and administrative fees calculated for that withdrawal, where permitted. The team receives no payout.</p>
 <p id="team-funding-status" role="status"></p>
 <form id="funding-activation" hidden>
 <details open>
@@ -298,6 +299,9 @@ function renderOrders(orders, teamStore) {
         ['Supplier cost', format(order.supplier_cost)]);
     }
     card.append(details(rows));
+    if (!isAdmin && order.status === 'quoted') {
+      card.append(element('p', 'Merchandise purchases are final. BEB accepts returns or exchanges for items received damaged or with a manufacturing defect. Rights and remedies required by law still apply.'));
+    }
     if (isAdmin) {
       const address = element('p', order.ship_to);
       address.className = 'address';
