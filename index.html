@@ -496,7 +496,45 @@ nav{gap:6px}
   .section{padding:72px 0}
   form{padding:20px}
 }
+  .event-countdown {
+  padding: 15px 12px 13px;
+  background: var(--bg2);
+  color: var(--text);
+  margin-top: 88px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+.countdown-clock:not([hidden]) {
+  display: inline-grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 7px;
+}
+.countdown-clock div {
+  display: grid;
+  min-width: clamp(62px, 14vw, 102px);
+  padding: 0 6px;
+}
+.countdown-clock div + div { border-left: 1px solid #fff4; }
+.countdown-clock strong {
+  color: var(--blue2);
+  font: 400 clamp(27px, 5vw, 39px)/1.1 inherit;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.countdown-clock span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.countdown-date {
+  color: var(--text);
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.event-countdown + .hero { padding-top: 52px; }
   </style>
+  <script src="countdown.js" defer></script>
 </head>
 <body>
 
@@ -543,6 +581,15 @@ nav{gap:6px}
 </header>
 
 <main id="top">
+  <section class="event-countdown" aria-label="Countdown to the 12 Hours of Buttonwillow">
+    <div class="countdown-clock" role="timer" aria-live="off" hidden>
+      <div><strong data-countdown="days">00</strong><span>Days</span></div>
+      <div><strong data-countdown="hours">00</strong><span>Hours</span></div>
+      <div><strong data-countdown="minutes">00</strong><span>Minutes</span></div>
+      <div><strong data-countdown="seconds">00</strong><span>Seconds</span></div>
+    </div>
+    <p class="countdown-date"><time datetime="2027-09-04" data-race-start="2027-09-04T07:00:00-07:00">September 4, 2027</time></p>
+  </section>
 
  
 <section class="hero">
