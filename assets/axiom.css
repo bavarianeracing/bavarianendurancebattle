@@ -16,18 +16,8 @@
   background: #fff;
 }
 .axiom-credit-dark { color: #fff; background: #111; }
-.axiom-credit a { display: block; flex: none; }
 .axiom-credit img { display: block; width: 134px; height: auto; }
 .axiom-credit p { margin: 0; color: inherit; }
-.axiom-credit a:focus-visible, .axiom-page a:focus-visible { outline: 2px solid currentColor; outline-offset: 5px; }
-.axiom-page { margin: 0; color: #111; background: #fff; font: 400 1rem/1.65 system-ui, sans-serif; }
-.axiom-page header, .axiom-page main { max-width: 720px; margin: auto; padding: 1.25rem; }
-.axiom-page main { padding-block: clamp(2rem, 6vw, 5rem); }
-.axiom-page a { color: inherit; text-underline-offset: .2em; }
-.axiom-page .axiom-emblem { display: block; width: clamp(145px, 30vw, 240px); height: auto; margin-bottom: 2rem; }
-.axiom-page h1 { font-size: clamp(1.85rem, 6vw, 3.2rem); line-height: 1.1; }
-.axiom-page h2 { font-size: 1.35rem; line-height: 1.2; }
-.axiom-page main section { border-top: 1px solid #b99a60; margin-top: 2rem; padding-top: .75rem; }
 @media (max-width: 600px) {
   .axiom-credit { text-align: center; }
   .axiom-credit img { width: 108px; }
