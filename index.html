@@ -532,6 +532,32 @@ nav{gap:6px}
   font-weight: 700;
 }
 
+.countdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 20px);
+  margin-bottom: 7px;
+}
+.countdown-row .countdown-clock { margin-bottom: 0; }
+.countdown-instagram {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 10px;
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 700;
+}
+.countdown-instagram:hover { color: var(--blue2); }
+.countdown-instagram svg { flex: none; }
+@media (max-width: 520px) {
+  .countdown-instagram { padding: 0 6px; }
+  .countdown-instagram span { display: none; }
+  .countdown-clock div { min-width: clamp(48px, 17vw, 76px); }
+}
+
 .event-countdown + .hero { padding-top: 52px; }
   </style>
   <script src="countdown.js" defer></script>
@@ -583,11 +609,34 @@ nav{gap:6px}
 
 <main id="top">
   <section class="event-countdown" aria-label="Countdown to the 12 Hours of Buttonwillow">
-    <div class="countdown-clock" role="timer" aria-live="off" hidden>
-      <div><strong data-countdown="days">00</strong><span>Days</span></div>
-      <div><strong data-countdown="hours">00</strong><span>Hours</span></div>
-      <div><strong data-countdown="minutes">00</strong><span>Minutes</span></div>
-      <div><strong data-countdown="seconds">00</strong><span>Seconds</span></div>
+    <div class="countdown-row">
+      <div class="countdown-clock" role="timer" aria-live="off" hidden>
+        <div><strong data-countdown="days">00</strong><span>Days</span></div>
+        <div><strong data-countdown="hours">00</strong><span>Hours</span></div>
+        <div><strong data-countdown="minutes">00</strong><span>Minutes</span></div>
+        <div><strong data-countdown="seconds">00</strong><span>Seconds</span></div>
+      </div>
+      <a class="countdown-instagram" href="https://www.instagram.com/beb_battle/"
+         target="_blank"
+         rel="noopener noreferrer"
+         aria-label="Follow BEB on Instagram">
+  
+        <svg xmlns="http://www.w3.org/2000/svg"
+             width="22" height="22"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round"
+             aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="5"/>
+          <circle cx="12" cy="12" r="4"/>
+          <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+        </svg>
+  
+        <span>Instagram</span>
+      </a>
     </div>
     <p class="countdown-date"><time datetime="2027-09-04" data-race-start="2027-09-04T07:00:00-07:00">September 4, 2027</time></p>
   </section>
@@ -1161,28 +1210,6 @@ nav{gap:6px}
     <div>© Bavarian Endurance Battle</div>
     <div>BMW enthusiast event concept. Not affiliated with BMW AG.</div>
 
-    <a href="https://www.instagram.com/beb_battle/"
-       target="_blank"
-       rel="noopener noreferrer"
-       aria-label="Follow BEB on Instagram"
-       style="display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:700;">
-
-      <svg xmlns="http://www.w3.org/2000/svg"
-           width="22" height="22"
-           viewBox="0 0 24 24"
-           fill="none"
-           stroke="currentColor"
-           stroke-width="2"
-           stroke-linecap="round"
-           stroke-linejoin="round"
-           aria-hidden="true">
-        <rect x="2" y="2" width="20" height="20" rx="5"/>
-        <circle cx="12" cy="12" r="4"/>
-        <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
-      </svg>
-
-      Instagram
-    </a>
   </div>
 <div class="axiom-credit axiom-credit-dark">
   <img src="/assets/axiom-logo-light.svg" width="1066" height="1011" alt="AXIOM logo with geometric triangle and gold center point" loading="lazy">
